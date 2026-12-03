@@ -40,14 +40,6 @@ const Map = struct {
         return null;
     }
 
-    pub fn findNextTreeAlongY(self: @This(), x: usize, y_start: usize) ?usize {
-        for (y_start..self.size) |y| {
-            if (self.isTreeAt(x, y)) return y;
-        }
-
-        return null;
-    }
-
     pub fn findNextTree(self: @This(), x_start: usize, y_start: usize) ?Pos {
         if (self.findNextTreeAlongX(x_start, y_start)) |x| {
             return .{ .x = x, .y = y_start };
