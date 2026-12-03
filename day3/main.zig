@@ -13,7 +13,7 @@ const Map = struct {
 
     pub fn init(contents: []const u8) @This() {
         const length = std.mem.findNone(u8, contents, "#.\n\r") orelse contents.len;
-        const size = std.mem.findScalar(u8, contents, '\n') orelse unreachable;
+        const size = std.mem.findAny(u8, contents, "\n\r") orelse unreachable;
         const stride = std.mem.findAnyPos(u8, contents, size, "#.") orelse unreachable;
 
         return .{
@@ -106,13 +106,51 @@ fn findNumberOfSquaresAtPos(map: Map, pos: Pos) u32 {
 
 fn part1(contents: []const u8) u32 {
     const map: Map = .init(contents);
-
     var it: TreeIterator = .init(map);
 
     var count: u32 = 0;
 
     while (it.next()) |pos| {
         count += findNumberOfSquaresAtPos(map, pos);
+    }
+
+    return count;
+}
+
+fn findNumberOfRotatedSquaresAtPos(map: Map, pos: Pos) u32 {
+    const larger = if (pos.x >= pos.y) pos.x else pos.y;
+    const max_growth = map.size - larger;
+
+    var count: u32 = 0;
+
+    for (1..max_growth) |i| {
+        const max_rotation = @min(pos.x, map.size - pos.y);
+
+        for (0..max_rotation + 1) |j| {
+            const pos_br: Pos = .{ .x = pos.x + i - j, .y = pos.y + i + j };
+            if (pos_br.y >= map.size) continue;
+
+            const corner_tr = map.isTreeAt(pos.x + i, pos.y + j);
+            const corner_bl = map.isTreeAt(pos.x - j, pos.y + i);
+            const corner_br = map.isTreeAt(pos_br.x, pos_br.y);
+
+            if (corner_tr and corner_bl and corner_br) {
+                count += 1;
+            }
+        }
+    }
+
+    return count;
+}
+
+fn part2(contents: []const u8) u32 {
+    const map: Map = .init(contents);
+    var it: TreeIterator = .init(map);
+
+    var count: u32 = 0;
+
+    while (it.next()) |pos| {
+        count += findNumberOfRotatedSquaresAtPos(map, pos);
     }
 
     return count;
@@ -130,14 +168,25 @@ pub fn main(init: std.process.Init) !void {
     );
 
     std.debug.print("Part1: {}\n", .{part1(contents)});
-    // std.debug.print("Part2: {}\n", .{part2(contents)});
+    std.debug.print("Part2: {}\n", .{part2(contents)});
 }
 
-test {
+test "Part 1" {
     try std.testing.expectEqual(1, part1("#...#\n.....\n.....\n.....\n#...#"));
     try std.testing.expectEqual(1, part1(".#..#\n.....\n.....\n.#..#\n....."));
     try std.testing.expectEqual(1, part1("#.###\n.##.#\n##.##\n.#.#.\n.##.#"));
     try std.testing.expectEqual(2, part1("#..#\n.##.\n.##.\n#..#"));
     try std.testing.expectEqual(5, part1("#.#.#\n.....\n#.#.#\n.....\n#.#.#"));
     try std.testing.expectEqual(30, part1("#####\n#####\n#####\n#####\n#####"));
+}
+
+test "Part 2" {
+    try std.testing.expectEqual(1, part2("#...#\n.....\n.....\n.....\n#...#"));
+    try std.testing.expectEqual(1, part2(".#...\n....#\n.....\n#....\n...#."));
+    try std.testing.expectEqual(1, part2("..#..\n.....\n#...#\n.....\n..#.."));
+    try std.testing.expectEqual(1, part2("....#..\n.......\n#......\n.......\n......#\n.......\n..#...."));
+    try std.testing.expectEqual(6, part2("#..#..#\n.......\n.......\n#..#..#\n.......\n.......\n#..#..#"));
+    try std.testing.expectEqual(6, part2("..#....\n....#..\n.#....#\n...#...\n#....#.\n..#....\n....#.."));
+    try std.testing.expectEqual(5, part2("#.###\n.##.#\n##.##\n.#.#.\n.##.#"));
+    try std.testing.expectEqual(196, part2("#######\n#######\n#######\n#######\n#######\n#######\n#######"));
 }
