@@ -185,7 +185,42 @@ fn part2(gpa: std.mem.Allocator, contents: []const u8) !usize {
     var microwave: Microwave = try .init(gpa, contents);
     defer microwave.deinit(gpa);
 
-    return 0;
+    // BFS
+
+    var queue: std.ArrayList(usize) = .empty;
+    defer queue.deinit(gpa);
+    var searched: std.ArrayList(usize) = .empty;
+    defer searched.deinit(gpa);
+
+    try queue.append(gpa, 0);
+
+    while (queue.items.len > 0) {
+        const start = queue.orderedRemove(0);
+        try searched.append(gpa, start);
+
+        for (microwave.buttons) |button| {
+            const next = button.press(start);
+
+            if (next > 9999) continue;
+
+            if (std.mem.findScalar(usize, queue.items, next) != null) {
+                continue;
+            }
+
+            if (std.mem.findScalar(usize, searched.items, next) != null) {
+                continue;
+            }
+
+            try queue.append(gpa, next);
+        }
+    }
+
+    var sum: usize = 0;
+    for (searched.items) |time| {
+        sum += time;
+    }
+
+    return sum;
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -241,5 +276,6 @@ test "Part 2" {
     const gpa = std.testing.allocator;
 
     const contents = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+    std.debug.print("part2: '{s}'\n", .{contents});
     try std.testing.expectEqual(35332647, try part2(gpa, contents));
 }
