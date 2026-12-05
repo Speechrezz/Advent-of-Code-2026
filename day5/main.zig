@@ -276,6 +276,5 @@ test "Part 2" {
     const gpa = std.testing.allocator;
 
     const contents = "[9] [*9] [/2] [1->9] [oct] [bksp]";
-    std.debug.print("part2: '{s}'\n", .{contents});
     try std.testing.expectEqual(35332647, try part2(gpa, contents));
 }
