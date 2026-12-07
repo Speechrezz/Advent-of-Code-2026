@@ -1,7 +1,6 @@
 const std = @import("std");
 
 const Graph = struct {
-    // connections: []Connection,
     const Map = std.AutoHashMapUnmanaged(usize, std.ArrayList(usize));
 
     connections: Map,
@@ -57,10 +56,13 @@ const Graph = struct {
         return self.connections.get(id).?.items;
     }
 
-    pub fn findNextIdOnEdge(self: @This(), previous: usize, opposite: usize) usize {
-        const connections = self.connections.get(previous).?.items;
+    /// Finds the ID which is adjacent to `previous` but not `avoid`.
+    /// The adjacent ID must also only have <=3 adjacent neighbors itself.
+    /// Designed for finding IDs of points along the edge.
+    pub fn findIdWith1Shared(self: @This(), previous: usize, avoid: usize) usize {
+        const connections = self.getAdjacent(previous);
         for (connections) |id| {
-            if (id == opposite) continue;
+            if (id == avoid) continue;
 
             const num_connections = self.getAdjacent(id).len;
             if (num_connections <= 3) {
@@ -71,7 +73,9 @@ const Graph = struct {
         unreachable;
     }
 
-    pub fn findIdWithShared(self: @This(), id1: usize, id2: usize, avoid: usize) usize {
+    /// Finds the ID which is adjacent to both `id1` and `id2` but not `avoid`.
+    /// Designed for use on inner points (NOT edges).
+    pub fn findIdWith2Shared(self: @This(), id1: usize, id2: usize, avoid: usize) usize {
         const adjacent1 = self.getAdjacent(id1);
         const adjacent2 = self.getAdjacent(id2);
 
@@ -144,16 +148,6 @@ const Grid = struct {
         return self.data[@intCast(x + y * self.length)];
     }
 
-    pub fn getAtChecked(self: @This(), x: i64, y: i64) ?usize {
-        if (x < 0 or y < 0) return null;
-        if (x >= self.length or y >= self.length) return null;
-
-        const id = self.getAt(x, y);
-        if (id == nil_id) return null;
-
-        return id;
-    }
-
     pub fn setAt(self: @This(), x: i64, y: i64, id: usize) void {
         std.debug.assert(x >= 0 and y >= 0);
         std.debug.assert(x < self.length and y < self.length);
@@ -161,6 +155,8 @@ const Grid = struct {
         self.data[@intCast(x + y * self.length)] = id;
     }
 
+    /// Finds x-value of the first `nil_id` in the row.
+    /// Returns `null` if the row is full.
     pub fn findNilInRow(self: @This(), y: i64) ?i64 {
         for (0..@intCast(self.length)) |i| {
             const x: i64 = @intCast(i);
@@ -244,7 +240,7 @@ fn floodFill(graph: Graph, grid: Grid) void {
 
     // Set values adjacent to corner
     {
-        const connections = graph.connections.get(corner).?.items;
+        const connections = graph.getAdjacent(corner);
         grid.setAt(1, 0, connections[0]);
         grid.setAt(0, 1, connections[1]);
     }
@@ -255,7 +251,7 @@ fn floodFill(graph: Graph, grid: Grid) void {
         const previous = grid.getAt(0, y - 1);
         const opposite = grid.getAt(0, y - 2);
 
-        grid.setAt(0, y, graph.findNextIdOnEdge(previous, opposite));
+        grid.setAt(0, y, graph.findIdWith1Shared(previous, opposite));
     }
 
     // Fill top edge
@@ -264,7 +260,7 @@ fn floodFill(graph: Graph, grid: Grid) void {
         const previous = grid.getAt(x - 1, 0);
         const opposite = grid.getAt(x - 2, 0);
 
-        grid.setAt(x, 0, graph.findNextIdOnEdge(previous, opposite));
+        grid.setAt(x, 0, graph.findIdWith1Shared(previous, opposite));
     }
 
     // Fill remaining
@@ -282,7 +278,7 @@ fn floodFill(graph: Graph, grid: Grid) void {
                 const id2 = grid.getAt(x - 1, y);
                 const avoid = grid.getAt(x - 1, y - 1);
 
-                grid.setAt(x, y, graph.findIdWithShared(id1, id2, avoid));
+                grid.setAt(x, y, graph.findIdWith2Shared(id1, id2, avoid));
             }
         }
     }
