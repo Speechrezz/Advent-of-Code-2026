@@ -87,6 +87,36 @@ const Graph = struct {
     }
 };
 
+const Pos = struct {
+    x: i64,
+    y: i64,
+
+    const zero: Pos = .{ .x = 0, .y = 0 };
+
+    pub fn eql(self: @This(), other: @This()) bool {
+        return self.x == other.x and self.y == other.y;
+    }
+
+    pub fn add(self: @This(), other: @This()) @This() {
+        return .{
+            .x = self.x + other.x,
+            .y = self.y + other.y,
+        };
+    }
+
+    pub fn sub(self: @This(), other: @This()) @This() {
+        return .{
+            .x = self.x - other.x,
+            .y = self.y - other.y,
+        };
+    }
+};
+
+const Transform = struct {
+    rotate: usize,
+    mirror: bool,
+};
+
 const nil_id = 0;
 
 const Grid = struct {
@@ -131,18 +161,6 @@ const Grid = struct {
         self.data[@intCast(x + y * self.length)] = id;
     }
 
-    pub fn isCorner(self: @This(), x: i64, y: i64) bool {
-        std.debug.assert(x >= 0 and y >= 0);
-        std.debug.assert(x < self.length and y < self.length);
-
-        const is_tl = x == 0 and y == 0;
-        const is_tr = x == self.length - 1 and y == 0;
-        const is_br = x == self.length - 1 and y == self.length - 1;
-        const is_bl = x == 0 and y == self.length - 1;
-
-        return is_tl or is_tr or is_br or is_bl;
-    }
-
     pub fn findNilInRow(self: @This(), y: i64) ?i64 {
         for (0..@intCast(self.length)) |i| {
             const x: i64 = @intCast(i);
@@ -152,6 +170,44 @@ const Grid = struct {
         }
 
         return null;
+    }
+
+    pub fn findPosOfIds(self: @This(), id_list: [4]usize) [4]Pos {
+        var pos_list: [4]Pos = undefined;
+
+        for (self.data, 0..) |id, i| {
+            if (std.mem.findScalar(usize, &id_list, id)) |pos_list_idx| {
+                const data_idx: i64 = @intCast(i);
+                pos_list[pos_list_idx] = .{
+                    .x = @mod(data_idx, self.length),
+                    .y = @divTrunc(data_idx, self.length),
+                };
+            }
+        }
+
+        return pos_list;
+    }
+
+    fn applyTransformation(self: @This(), transform: Transform, pos_list: [4]Pos) [4]Pos {
+        var out_list = pos_list;
+
+        if (transform.mirror) {
+            for (&out_list) |*pos| {
+                pos.x = self.length - 1 - pos.x;
+            }
+        }
+
+        for (0..transform.rotate) |_| {
+            for (&out_list) |*pos| {
+                const tmp = pos.*;
+                pos.* = .{
+                    .x = self.length - 1 - tmp.y,
+                    .y = tmp.x,
+                };
+            }
+        }
+
+        return out_list;
     }
 
     pub fn debugPrint(self: @This()) void {
@@ -170,11 +226,6 @@ const Grid = struct {
             }
         }
     }
-};
-
-const Pos = struct {
-    x: i64,
-    y: i64,
 };
 
 fn floodFill(graph: Graph, grid: Grid) void {
@@ -240,10 +291,7 @@ fn floodFill(graph: Graph, grid: Grid) void {
 fn part1(gpa: std.mem.Allocator, contents: []const u8) !usize {
     var graph: Graph = try .parse(gpa, contents);
     defer graph.deinit(gpa);
-
-    const length: usize = std.math.sqrt(graph.connections.size);
-
-    var grid: Grid = try .init(gpa, length);
+    var grid: Grid = try .init(gpa, std.math.sqrt(graph.connections.size));
     defer grid.deinit(gpa);
 
     floodFill(graph, grid);
@@ -252,10 +300,41 @@ fn part1(gpa: std.mem.Allocator, contents: []const u8) !usize {
     return grid.getAt(half, half);
 }
 
-fn part2(gpa: std.mem.Allocator, contents: []const u8) !usize {
-    _ = gpa;
-    _ = contents;
-    return 0;
+fn getMatchingOffset(pos_list: []const Pos, target_list: []const Pos) ?Pos {
+    const offset = target_list[0].sub(pos_list[0]);
+
+    for (pos_list[1..], target_list[1..]) |pos, target| {
+        const translated = pos.add(offset);
+        if (!translated.eql(target)) return null;
+    }
+
+    return offset;
+}
+
+fn part2(gpa: std.mem.Allocator, contents: []const u8, target_list: [3]Pos, target_id: usize) !Pos {
+    var graph: Graph = try .parse(gpa, contents);
+    defer graph.deinit(gpa);
+    var grid: Grid = try .init(gpa, std.math.sqrt(graph.connections.size));
+    defer grid.deinit(gpa);
+
+    floodFill(graph, grid);
+    const pos_list = grid.findPosOfIds(.{ 1, 2, 3, target_id });
+
+    for (0..4) |r| {
+        for (0..2) |m| {
+            const transform: Transform = .{
+                .rotate = r,
+                .mirror = m == 1,
+            };
+
+            const transformed = grid.applyTransformation(transform, pos_list);
+            if (getMatchingOffset(transformed[0..3], &target_list)) |offset| {
+                return transformed[3].add(offset);
+            }
+        }
+    }
+
+    return .{ .x = 0, .y = 0 };
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -271,22 +350,34 @@ pub fn main(init: std.process.Init) !void {
     );
 
     std.debug.print("Part1: {}\n", .{try part1(gpa, contents)});
-    std.debug.print("Part2: {}\n", .{try part2(gpa, contents)});
+
+    const pos_list: [3]Pos = .{
+        .{ .x = 47, .y = 30 },
+        .{ .x = 29, .y = 59 },
+        .{ .x = 56, .y = 35 },
+    };
+    const part2_result = try part2(gpa, contents, pos_list, 2026);
+    std.debug.print("Part2: {},{}\n", .{ part2_result.x, part2_result.y });
 }
 
 const contents_testing = "7-8\n6-9,8\n1-4,6\n5-7,6,2\n9-2,4\n3-1\n8-3";
 
 test "Part 1" {
     const gpa = std.testing.allocator;
-
-    var graph: Graph = try .parse(gpa, contents_testing);
-    defer graph.deinit(gpa);
-    std.debug.print("{s}\n", .{contents_testing});
-    std.debug.print("connections=\n", .{});
-    var it = graph.connections.iterator();
-    while (it.next()) |entry| {
-        std.debug.print("  {}->{any}\n", .{ entry.key_ptr.*, entry.value_ptr.items });
-    }
-
     try std.testing.expectEqual(6, try part1(gpa, contents_testing));
+}
+
+test "Part 2" {
+    const gpa = std.testing.allocator;
+
+    const pos_list: [3]Pos = .{
+        .{ .x = 11, .y = 20 },
+        .{ .x = 10, .y = 22 },
+        .{ .x = 12, .y = 20 },
+    };
+
+    try std.testing.expectEqual(
+        Pos{ .x = 12, .y = 22 },
+        try part2(gpa, contents_testing, pos_list, 7),
+    );
 }
